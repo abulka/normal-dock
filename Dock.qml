@@ -260,6 +260,49 @@ Item {
     root.settleLaunches()
   }
 
+  // Minimized windows also get slots of their own, after a separator, one
+  // per window — the macOS dock's right-hand section. The app's own slot
+  // keeps counting them among its windows, so its running mark and its
+  // click behavior (bring forward, minimized first when nothing on this
+  // workspace is focused) stay as they were. Wid is the slot's identity
+  // in the model below: the window address, or a per-app ordinal for a
+  // window that somehow has none.
+  readonly property var minimizedItems: {
+    var out = []
+    for (var i = 0; i < root.items.length; i++) {
+      var item = root.items[i]
+      var ordinal = 0
+      for (var j = 0; j < item.windows.length; j++) {
+        var win = item.windows[j]
+        if (!win.minimized) continue
+        var address = String(win.address || "")
+        out.push({ key: item.key, address: address, wid: address || item.key + "#" + ordinal })
+        ordinal++
+      }
+    }
+    return out
+  }
+
+  property alias minimizedModel: minimizedModel
+
+  ListModel { id: minimizedModel }
+
+  onMinimizedItemsChanged: syncMinimizedModel()
+
+  function syncMinimizedModel() {
+    var entries = root.minimizedItems
+    for (var i = 0; i < entries.length; i++) {
+      if (i < minimizedModel.count && minimizedModel.get(i).wid === entries[i].wid) continue
+      var found = -1
+      for (var j = i + 1; j < minimizedModel.count; j++) {
+        if (minimizedModel.get(j).wid === entries[i].wid) { found = j; break }
+      }
+      if (found >= 0) minimizedModel.move(found, i, 1)
+      else minimizedModel.insert(i, { key: entries[i].key, address: entries[i].address, wid: entries[i].wid })
+    }
+    if (minimizedModel.count > entries.length) minimizedModel.remove(entries.length, minimizedModel.count - entries.length)
+  }
+
   // An app launched from the dock pulses its dot until a new window of it
   // shows up, a bar panel opens, or ten seconds pass.
   property var launches: ({})
@@ -509,6 +552,7 @@ Item {
   Component.onCompleted: {
     refresh()
     syncItemModel()
+    syncMinimizedModel()
     Util.execDetached("omarchy-dock sync-glass")
   }
 

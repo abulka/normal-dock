@@ -4,7 +4,8 @@ A clone of Omarchy's stock dock (`omarchy.dock`) with hover tooltips, plus
 the repairs a third-party clone needs to behave like the original.
 
 The stock dock shows app icons with no labels. This version adds a macOS-style
-tooltip naming the hovered app, and otherwise keeps stock behavior: pinned
+tooltip naming the hovered app, running-indicator dots, and a separator with
+a minimized-windows section, and otherwise keeps stock behavior: pinned
 apps in pin order, running-but-unpinned apps appended, one icon per app,
 click to launch or bring a window forward, drag to reorder or move the dock
 to another edge, right-click menus, and the all-apps grid.
@@ -73,6 +74,20 @@ Known deviations from stock, all consequences of the scoped API:
 - The apps-grid button's tooltip is the existing `dock.searchApps`
   (“Search apps…”) string, so it follows the system language.
 
+## Running indicators and minimized windows
+
+- A dot sits at the screen-edge side of an app's icon while any of its
+  windows exist — minimized ones included — on all four dock positions.
+- Minimized windows also get their own slots after a thin separator bar,
+  one slot per window, like the macOS dock's right-hand section. The
+  separator and section appear only while something is minimized. Clicking
+  a minimized slot brings just that window back (to the workspace in
+  front of you, focused); its tooltip names the window when it has a
+  title. The app's own slot is unchanged: it still counts the minimized
+  window for its dot and its bring-forward picking.
+- Minimized slots are not draggable and don't take part in reorder or
+  insert-position math, which counts app slots only.
+
 ## Install
 
 The live copy of this plugin is expected at
@@ -117,7 +132,7 @@ but the API surface never uses them for this.
 | File | Purpose |
 |---|---|
 | `Dock.qml` | Service root: items model, config reading, local app library |
-| `DockWindow.qml` | Per-screen dock surface, slots, menus, tooltips |
+| `DockWindow.qml` | Per-screen surface, slots, menus, tooltips, running dots, minimized section |
 | `DockModel.js` | Stock dock model logic (unchanged) |
 | `DockMovePreview.qml` | Edge outline while dragging the dock |
 | `AppGrid.qml` | All-apps grid (stock, plus proxy guards) |

@@ -621,7 +621,7 @@ PanelWindow {
     Grid {
       id: slots
       anchors.centerIn: parent
-      columns: window.vertical ? 1 : appRepeater.count + 1
+      columns: window.vertical ? 1 : 1 + appRepeater.count + (minimizedRepeater.count > 0 ? 1 + minimizedRepeater.count : 0)
 
       AppsSlot {}
 
@@ -630,6 +630,18 @@ PanelWindow {
         model: window.dock ? window.dock.itemModel : null
 
         delegate: AppSlot {}
+      }
+
+      // Minimized windows stand after a separator, apart from the apps:
+      // the separator takes a slot of its own and is there only while
+      // something is minimized.
+      SeparatorSlot {}
+
+      Repeater {
+        id: minimizedRepeater
+        model: window.dock ? window.dock.minimizedModel : null
+
+        delegate: MinimizedSlot {}
       }
     }
   }
@@ -886,6 +898,31 @@ PanelWindow {
       Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
 
+    // A dot at the screen-edge side of the icon while any of the app's
+    // windows exist, minimized ones included, as the macOS dock marks
+    // running apps. It sits in the slot's edge-side room beside the icon,
+    // centered on it, and stays put while the icon itself is lifted.
+    Rectangle {
+      readonly property int dotSize: Math.max(3, Math.round(Style.space(5)))
+
+      visible: !!appSlot.modelData && appSlot.modelData.windows.length > 0
+      x: window.vertical
+        ? (window.position === "left"
+           ? window.leftInset + window.iconInset - (window.iconInset + window.gap - dotSize) / 2 - dotSize
+           : window.leftInset + window.iconInset + window.iconSize + (window.iconInset + window.gap - dotSize) / 2)
+        : window.leftInset + window.iconInset + (window.iconSize - dotSize) / 2
+      y: window.vertical
+        ? window.topInset + window.iconInset + (window.iconSize - dotSize) / 2
+        : (window.position === "bottom"
+           ? window.topInset + window.iconInset + window.iconSize + (window.iconInset + window.gap - dotSize) / 2
+           : window.topInset + window.iconInset - (window.iconInset + window.gap - dotSize) / 2 - dotSize)
+      width: dotSize
+      height: dotSize
+      radius: dotSize / 2
+      color: Commons.Color.foreground
+      opacity: 0.8
+    }
+
     // With animations off it holds still rather than spinning through
     // zero-length steps.
     SequentialAnimation {
@@ -895,6 +932,72 @@ PanelWindow {
 
       NumberAnimation { target: appSlot; property: "pulse"; from: 1; to: window.pulseOpacity; duration: Style.duration(500); easing.type: Easing.InOutSine }
       NumberAnimation { target: appSlot; property: "pulse"; to: 1; duration: Style.duration(500); easing.type: Easing.InOutSine }
+    }
+  }
+
+  // The bar between the apps and the minimized windows, shown only while
+  // something is minimized. It takes its own slot, sized like one, and
+  // collapses to nothing when there is nothing beyond it.
+  component SeparatorSlot: Item {
+    id: separatorSlot
+
+    visible: minimizedRepeater.count > 0
+    width: visible ? window.slotSize + (window.vertical ? window.gap : 0) : 0
+    height: visible ? window.slotSize + (window.vertical ? 0 : window.gap) : 0
+
+    Rectangle {
+      anchors.centerIn: parent
+      width: window.vertical ? Math.round(window.iconSize * 0.6) : Math.max(1, Style.normalBorderWidth)
+      height: window.vertical ? Math.max(1, Style.normalBorderWidth) : Math.round(window.iconSize * 0.6)
+      radius: Math.min(width, height) / 2
+      color: Util.alpha(Commons.Color.foreground, 0.3)
+    }
+  }
+
+  // One minimized window, standing after the separator instead of inside
+  // its app's slot. A click brings just that window back; the right-click
+  // menu is still its app's.
+  component MinimizedSlot: Slot {
+    id: minimizedSlot
+
+    required property string key
+    required property string address
+    required property string wid
+    readonly property var modelData: window.dock ? window.dock.itemFor(key) : null
+    readonly property var win: {
+      if (!modelData) return null
+      for (var i = 0; i < modelData.windows.length; i++) {
+        var candidate = modelData.windows[i]
+        if (address !== "" && String(candidate.address || "") === address) return candidate
+        if (address === "" && candidate.minimized) return candidate
+      }
+      return null
+    }
+
+    tooltipText: {
+      var title = minimizedSlot.win && minimizedSlot.win.toplevel ? String(minimizedSlot.win.toplevel.title || "") : ""
+      return title || (window.dock && minimizedSlot.modelData ? window.dock.nameFor(minimizedSlot.modelData) : "")
+    }
+
+    mouse.onClicked: function(event) {
+      if (event.button === Qt.RightButton) {
+        window.openMenu(minimizedSlot.modelData, minimizedSlot)
+        return
+      }
+      window.closeMenu()
+      if (minimizedSlot.win && window.dock) window.dock.bringForward(minimizedSlot.win)
+    }
+
+    AppIcon {
+      x: window.leftInset + window.iconInset
+      y: window.topInset + window.iconInset
+      width: window.iconSize
+      height: window.iconSize
+      source: window.dock && minimizedSlot.modelData ? window.dock.iconFor(minimizedSlot.modelData) : ""
+      scale: minimizedSlot.hovered ? 1.15 : 1
+      transformOrigin: window.popOrigin
+
+      Behavior on scale { NumberAnimation { duration: Style.duration(120); easing.type: Easing.OutCubic } }
     }
   }
 
