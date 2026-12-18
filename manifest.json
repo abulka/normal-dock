@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "andy.dock",
-  "name": "My Dock",
+  "id": "normal.dock",
+  "name": "Normal Dock",
   "version": "1.0.0",
-  "author": "Omarchy",
-  "description": "App dock shown on floating workspaces",
+  "author": "Andy Bulka",
+  "description": "Omarchy stock dock with hover tooltips, running indicators and a minimized-windows section",
   "kinds": [
     "service"
   ],

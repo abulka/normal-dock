@@ -91,11 +91,11 @@ Known deviations from stock, all consequences of the scoped API:
 ## Install
 
 The live copy of this plugin is expected at
-`~/.config/omarchy/plugins/andy.dock/`. To install from this repo:
+`~/.config/omarchy/plugins/normal.dock/`. To install from this repo:
 
 ```bash
-git clone <this-repo> ~/.config/omarchy/plugins/andy.dock
-omarchy plugin enable andy.dock
+git clone <this-repo> ~/.config/omarchy/plugins/normal.dock
+omarchy plugin enable normal.dock
 omarchy restart shell
 ```
 
@@ -107,7 +107,7 @@ development.
 To uninstall and restore the stock dock:
 
 ```bash
-omarchy plugin remove andy.dock
+omarchy plugin remove normal.dock
 omarchy restart shell
 ```
 
@@ -137,4 +137,4 @@ but the API surface never uses them for this.
 | `DockMovePreview.qml` | Edge outline while dragging the dock |
 | `AppGrid.qml` | All-apps grid (stock, plus proxy guards) |
 | `AppSearch.js` | Search/ranking for the grid (copy of Omarchy's) |
-| `manifest.json` | Plugin manifest (`andy.dock`, cloned from `omarchy.dock`) |
+| `manifest.json` | Plugin manifest (`normal.dock`, cloned from `omarchy.dock`) |
