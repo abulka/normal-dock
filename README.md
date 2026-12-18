@@ -105,9 +105,8 @@ omarchy restart shell   # after edits: Quickshell serves plugin QML from a
 
 This repo is the source of truth; the live copy is
 `~/.config/omarchy/plugins/normal.dock/`. When Omarchy updates its dock,
-diff `DockModel.js` and `AppSearch.js` against
-`/usr/share/omarchy/shell/plugins/dock/` and
-`/usr/share/omarchy/shell/services/` and re-sync.
+`scripts/check-upstream.sh` reports whether the copies this plugin keeps
+identical to upstream (`DockModel.js`, `AppSearch.js`) have drifted.
 
 ## Layout
 

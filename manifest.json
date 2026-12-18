@@ -4,6 +4,7 @@
   "name": "Normal Dock",
   "version": "1.0.0",
   "author": "Andy Bulka",
+  "license": "MIT",
   "description": "Omarchy stock dock with hover tooltips, running indicators and a minimized-windows section",
   "kinds": [
     "service"
