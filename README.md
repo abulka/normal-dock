@@ -154,6 +154,15 @@ Repairs, now general features of this plugin:
 - Call sites guard the few library methods the scoped surface lacks
   (`dockClickMode`, `refreshVersions`, `version`).
 
+Upstream drift is detected at startup by hashing the packaged
+`DockModel.js` and comparing it with the fork-time hash embedded in
+`Dock.qml`. A mismatch sends one notification (asking users to raise an
+issue at github.com/abulka/normal-dock so the fork can be re-synced and
+the features re-applied) and records a marker in
+`~/.local/state/omarchy/` keyed by the new hash, so it never repeats for
+the same upstream change. The maintainer-side equivalent is
+`scripts/check-upstream.sh`.
+
 Remaining deviations from stock, all from the scoped API: per-app
 `X-Omarchy-Dock-Click` modes fall back to default picking, the grid's
 version subtitle stays empty, user-hidden entries aren't filtered from the
