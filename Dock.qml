@@ -63,6 +63,40 @@ Item {
     onFileChanged: reload()
   }
 
+  // Upstream drift: this dock is a fork, so when Omarchy's built-in dock
+  // moves ahead, the new work is missing here until someone re-syncs.
+  // The fork-time hash of the packaged DockModel.js (kept identical in
+  // this repo) is compared at startup; a mismatch notifies once per new
+  // upstream hash — a marker file in the state dir keeps it from
+  // repeating on every shell start.
+  readonly property string forkDockModelHash: "c9f9de19"
+
+  FileView {
+    path: root.omarchyPath + "/shell/plugins/dock/DockModel.js"
+    printErrors: false
+    onLoaded: root.checkUpstreamDrift(text())
+  }
+
+  function upstreamHash(text) {
+    var hash = 0x811c9dc5
+    for (var i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i)
+      hash = Math.imul(hash, 0x01000193) >>> 0
+    }
+    return ("0000000" + hash.toString(16)).slice(-8)
+  }
+
+  function checkUpstreamDrift(text) {
+    var hash = root.upstreamHash(text)
+    if (!hash || hash === root.forkDockModelHash) return
+    var stateDir = (Quickshell.env("HOME") || "") + "/.local/state/omarchy"
+    var marker = stateDir + "/normal-dock-drift-" + hash
+    Util.execDetached("test -f " + Util.shellQuote(marker)
+      + " || { mkdir -p " + Util.shellQuote(stateDir)
+      + " && omarchy-notification-send 'Normal Dock' 'The built-in Omarchy dock has changed since this fork was made. Please raise an issue at github.com/abulka/normal-dock so it can be re-synced.'"
+      + " && touch " + Util.shellQuote(marker) + "; }")
+  }
+
   // The dock's own app library, for the scoped shell that grants none:
   // search and names come from the bundled AppSearch, icons from the
   // themed lookup, and launches go the way AppLibrary sends them —

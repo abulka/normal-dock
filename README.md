@@ -47,6 +47,10 @@ Normal Dock — same dock, same theme, labeled and self-describing:
   `dock` section of `shell.json` and apply live.
 - **At home in Omarchy.** Theme colors, fonts, and language follow the
   system, the same as the bar. No new settings to learn.
+- **Knows when upstream moves.** If Omarchy updates its built-in dock,
+  Normal Dock notices once and sends a single notification pointing you
+  at this repo's issues to request a re-sync — never more than once per
+  upstream change.
 
 ## Requirements
 
@@ -55,7 +59,7 @@ Normal Dock — same dock, same theme, labeled and self-describing:
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/<you>/normal-dock --enable
+omarchy plugin add https://github.com/abulka/normal-dock --enable
 ```
 
 Or by hand:
