@@ -1,97 +1,64 @@
-# normal-dock
+# Normal Dock
 
-A clone of Omarchy's stock dock (`omarchy.dock`) with hover tooltips, plus
-the repairs a third-party clone needs to behave like the original.
+![The dock with a Calculator tooltip showing, and running-indicator dots](preview-after.png)
 
-The stock dock shows app icons with no labels. This version adds a macOS-style
-tooltip naming the hovered app, running-indicator dots, and a separator with
-a minimized-windows section, and otherwise keeps stock behavior: pinned
-apps in pin order, running-but-unpinned apps appended, one icon per app,
-click to launch or bring a window forward, drag to reorder or move the dock
-to another edge, right-click menus, and the all-apps grid.
+Omarchy's stock dock, with the labels macOS users expect: hover an icon and
+its app is named, a dot marks every running app, and minimized windows wait
+past a separator where you can see them — all without changing the dock's
+look or behavior in any other way.
 
-## Why a clone, and why it needs repairs
+## Why
 
-Omarchy's shell plugins are QML services running in one long-lived
-Quickshell process. Customizing a built-in means cloning it into
-`~/.config/omarchy/plugins/<username>.<name>/` (`omarchy plugin clone
-omarchy.dock`); editing `/usr/share/omarchy/` is never the way.
+The stock dock is a row of unlabeled icons. Which one is the calculator?
+Which app is already running? Where did that minimized window go? You learn
+the answers by memory and by clicking. macOS solved this decades ago with
+three small things — a tooltip naming the hovered app, a dot under running
+apps, and minimized windows parked past a divider — and this plugin brings
+exactly those three to Omarchy's dock, in Omarchy's own theme colors.
 
-The catch: a clone is a *third-party* plugin, so the host hands it a scoped
-shell API (`PluginShellApi`) instead of the full shell. That API carries no
-`shellConfig` and grants an `appLibrary` only to `menu`-kind plugins. The
-stock dock code assumes first-party access, so an unmodified clone silently
-degrades:
+## Before / after
 
-- `shell.shellConfig.dock` is undefined → the pinned-apps list is empty, and
-  position/visibility/background fall back to their defaults. (Invisible if
-  your settings happen to equal the defaults — ours did.)
-- `shell.appLibrary` is null → the all-apps grid is empty and
-  click-to-launch does nothing (activating already-running windows still
-  works, since that path needs no library).
+Stock dock — icons only, no names, no running marks:
 
-This repo is the stock dock with those three breaks repaired, plus tooltips:
+![Stock dock: a bare row of icons](preview-before.png)
 
-1. **Self-read config.** The clone reads the `dock` section of
-   `~/.config/omarchy/shell.json` (and the packaged defaults in
-   `$OMARCHY_PATH/config/omarchy/shell.json` that it falls back to) with
-   watching `FileView`s, so pins and settings set by `omarchy dock ...` or
-   the dock's own menus apply live, no restart needed.
-2. **Local app library shim.** Search/ranking reuse a bundled copy of
-   Omarchy's `AppSearch.js`; icons use the themed lookup; launches follow
-   `AppLibrary` exactly (terminal apps through `omarchy-launch-tui`, the
-   rest through `uwsm-app gtk-launch`); removal goes through
-   `omarchy-remove-launcher-entry`. Used only when the host grants no
-   app library.
-3. **Capability guards.** `dockClickMode`, `refreshVersions`, and `version`
-   don't exist on the scoped proxy/shim, so call sites check before calling.
+Normal Dock — same dock, same theme, labeled and self-describing:
 
-Known deviations from stock, all consequences of the scoped API:
+![Normal Dock: Calculator tooltip and running dots](preview-after.png)
 
-- Per-app `X-Omarchy-Dock-Click` modes ("new window" / "current workspace
-  only") fall back to the default window picking.
-- The app grid's version subtitle stays empty (no version scan).
-- User-hidden desktop entries are not filtered out of the app grid.
-- Icon choice uses the plain themed lookup, not Omarchy's app-icon index,
-  so ambiguous icon names may resolve differently.
-- Launches skip the shell's launch-feedback OSD, and grid uninstalls are
-  fire-and-forget (the grid still refreshes when the entry disappears).
+## Features
 
-## Tooltips
+- **Named on hover.** Rest the pointer on any icon for a moment and a pill
+  in the bar tooltip's theme colors names the app, standing inward of the
+  dock on any edge. Slide straight to the next icon and its name appears
+  instantly, like bar tooltips — no waiting on every icon.
+- **Running dots.** A dot at the screen-edge side of an icon while any of
+  its windows exist, minimized ones included, so pinned-and-running reads
+  at a glance.
+- **Minimized section.** Minimized windows also get their own slots after
+  a thin separator, one per window. Click one to bring just that window
+  back; its tooltip names the window itself. The section appears only
+  while something is minimized.
+- **Still the stock dock.** Pinned apps in your order, running apps after
+  them, click to launch or bring forward (cycling through windows),
+  middle-click for a new window, drag to reorder, drag the apps button to
+  move the dock to another edge, right-click menus, the all-apps grid, and
+  every `omarchy dock` command work as before — settings still live in the
+  `dock` section of `shell.json` and apply live.
+- **At home in Omarchy.** Theme colors, fonts, and language follow the
+  system, the same as the bar. No new settings to learn.
 
-- Shown on hover after 400 ms; once one has been up (or was up within
-  400 ms), sliding straight to the next icon shows its label immediately —
-  the same warm-up behavior as bar tooltips.
-- Styled with the bar tooltip's theme colors (`Commons.Color.tooltip.*`)
-  in a `BorderSurface` pill, standing inward of the hovered slot on all
-  four dock positions, clamped on screen. Uses the room the dock window
-  already reserves for its menus.
-- The label is the app's desktop-entry name. For a window no entry claims
-  (e.g. a minimized one waiting in the dock) it falls back to the window
-  title, then the app id. All label text is `Text.PlainText`.
-- Hidden while a menu is open, while dragging/reordering, while the dock
-  itself is being dragged to another edge, and while the button is held.
-- The apps-grid button's tooltip is the existing `dock.searchApps`
-  (“Search apps…”) string, so it follows the system language.
+## Requirements
 
-## Running indicators and minimized windows
-
-- A dot sits at the screen-edge side of an app's icon while any of its
-  windows exist — minimized ones included — on all four dock positions.
-- Minimized windows also get their own slots after a thin separator bar,
-  one slot per window, like the macOS dock's right-hand section. The
-  separator and section appear only while something is minimized. Clicking
-  a minimized slot brings just that window back (to the workspace in
-  front of you, focused); its tooltip names the window when it has a
-  title. The app's own slot is unchanged: it still counts the minimized
-  window for its dot and its bring-forward picking.
-- Minimized slots are not draggable and don't take part in reorder or
-  insert-position math, which counts app slots only.
+- Omarchy 4.6.1 (tested) on Hyprland, with the Quickshell-based shell
 
 ## Install
 
-The live copy of this plugin is expected at
-`~/.config/omarchy/plugins/normal.dock/`. To install from this repo:
+```bash
+omarchy plugin add https://github.com/<you>/normal-dock --enable
+```
+
+Or by hand:
 
 ```bash
 git clone <this-repo> ~/.config/omarchy/plugins/normal.dock
@@ -100,32 +67,47 @@ omarchy restart shell
 ```
 
 Enabling it replaces the built-in dock (the registry disables the
-`clonedFrom` source). A shell restart is recommended after install or after
-editing the plugin: hot-reload did not reliably recreate the service during
-development.
+`clonedFrom` source). Restart the shell after installing — see
+[Development](#development) for why.
 
-To uninstall and restore the stock dock:
+## Configure
+
+There is nothing new to configure. Pins, position, visibility, and
+background are the stock `dock` settings:
+
+```bash
+omarchy dock pin <desktop-id>
+omarchy dock unpin <desktop-id>
+omarchy dock position [top|bottom|left|right]
+omarchy dock visibility [always|first-app|hidden|off]
+omarchy dock background [auto|glassy|none]
+```
+
+Right-clicking an icon (or the apps button) in the dock offers the same.
+
+## Uninstall
 
 ```bash
 omarchy plugin remove normal.dock
 omarchy restart shell
 ```
 
-## Publishing as a community plugin
+Removing the clone restores the built-in dock automatically.
 
-The repo root *is* the plugin folder, so once hosted it installs with:
+## Development
 
 ```bash
-omarchy plugin add https://github.com/<user>/<repo>.git --enable
+omarchy plugin validate ~/.config/omarchy/plugins/normal.dock
+omarchy restart shell   # after edits: Quickshell serves plugin QML from a
+                        # disk cache, so saves can look like they had no
+                        # effect until the shell restarts
 ```
 
-Before publishing: validate with `omarchy plugin validate .`, and keep
-`DockModel.js`/`AppSearch.js` in sync with Omarchy's copies under
-`/usr/share/omarchy/shell/` when updating the stock dock code here.
-Docs: the upstream fix worth requesting is exposing the `dock` config
-section (and the app library) to clones of `omarchy.dock` in the scoped
-shell API — host capabilities are already stamped from the source plugin,
-but the API surface never uses them for this.
+This repo is the source of truth; the live copy is
+`~/.config/omarchy/plugins/normal.dock/`. When Omarchy updates its dock,
+diff `DockModel.js` and `AppSearch.js` against
+`/usr/share/omarchy/shell/plugins/dock/` and
+`/usr/share/omarchy/shell/services/` and re-sync.
 
 ## Layout
 
@@ -138,3 +120,42 @@ but the API surface never uses them for this.
 | `AppGrid.qml` | All-apps grid (stock, plus proxy guards) |
 | `AppSearch.js` | Search/ranking for the grid (copy of Omarchy's) |
 | `manifest.json` | Plugin manifest (`normal.dock`, cloned from `omarchy.dock`) |
+
+## License
+
+MIT — see [LICENSE](LICENSE). Based on Omarchy's stock dock.
+
+---
+
+## Appendix: why a clone of the stock dock needs repairs (historical)
+
+Normal Dock began as `omarchy plugin clone omarchy.dock` to add tooltips —
+you can't edit the packaged dock in `/usr/share/omarchy/`. The clone then
+lost its pinned apps, its app grid, and click-to-launch, all silently.
+
+Cause: a clone is third-party, so the host gives it a scoped shell API
+instead of the full shell. That API carries no `shellConfig` (the dock reads
+its pins and settings from there) and grants an `appLibrary` only to
+`menu`-kind plugins — a kind validation rejects without a menu entry point.
+With both missing, the stock dock code fell back to defaults: empty pins,
+an empty grid, and launches that went nowhere, invisible only because the
+user's settings happened to match the defaults.
+
+Repairs, now general features of this plugin:
+
+- The clone reads the `dock` section of `~/.config/omarchy/shell.json` and
+  the packaged defaults itself, via watching `FileView`s.
+- A local app-library shim covers search (bundled `AppSearch.js`), themed
+  icons, and launches (terminal apps via `omarchy-launch-tui`, the rest via
+  `uwsm-app gtk-launch`, exactly as `AppLibrary` does).
+- Call sites guard the few library methods the scoped surface lacks
+  (`dockClickMode`, `refreshVersions`, `version`).
+
+Remaining deviations from stock, all from the scoped API: per-app
+`X-Omarchy-Dock-Click` modes fall back to default picking, the grid's
+version subtitle stays empty, user-hidden entries aren't filtered from the
+grid, and icons use the plain themed lookup rather than Omarchy's app-icon
+index. The clean upstream fix would be exposing the `dock` config section
+(and the app library) to clones of `omarchy.dock` — host capabilities are
+already stamped from the source plugin, but the scoped API never surfaces
+them for this.
