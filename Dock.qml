@@ -98,12 +98,12 @@ Item {
   }
 
   // The dock's own app library, for the scoped shell that grants none:
-  // search and names come from the bundled AppSearch, icons from the
-  // themed lookup, and launches go the way AppLibrary sends them —
-  // terminal apps through Omarchy's TUI launcher, the rest through
-  // gtk-launch under uwsm-app. It has no version scan, no icon index,
-  // and no hidden-entry filters, so the grid's version line stays empty
-  // and hidden apps still list.
+  // search and names come from the bundled AppSearch, launches go the way
+  // AppLibrary sends them — terminal apps through Omarchy's TUI launcher,
+  // the rest through gtk-launch under uwsm-app — and icons resolve by file
+  // first, like AppLibrary, before Qt's themed lookup. It has no version
+  // scan and no hidden-entry filters, so the grid's version line stays
+  // empty and hidden apps still list.
   QtObject {
     id: localAppLibrary
 
@@ -112,6 +112,20 @@ Item {
 
     property int appsRevision: DesktopEntries.applications.values.length
     onAppsRevisionChanged: appsChanged()
+
+    // Omarchy's own app icons are linked into the user's icon dir and
+    // redrawn in place after each theme switch, which writes icons.revision.
+    // Resolve them to their files first: qtengine's KIconLoader prefers a
+    // packaged PNG over a user SVG of the same name, so a plain themed lookup
+    // turns e.g. Activity Monitor's themed btop.svg into btop's red B.
+    readonly property string home: Quickshell.env("HOME")
+    readonly property string userIconsPath: (Quickshell.env("XDG_DATA_HOME") || home + "/.local/share") + "/icons/"
+    property var iconIndex: ({})
+    property var pendingIconIndex: ({})
+    property bool iconRescanQueued: false
+    property int themeRevision: 0
+    property string lastLinksRevision: ""
+    property bool iconsRevisionInitialized: false
 
     function entryName(entry) {
       return AppSearch.entryName(entry)
@@ -122,19 +136,82 @@ Item {
     }
 
     function iconSource(icon) {
-      var candidates = Array.isArray(icon) ? icon : [icon]
-      for (var i = 0; i < candidates.length; i++) {
-        var value = String(candidates[i] || "")
-        if (value.length === 0) continue
+      var revision = localAppLibrary.themeRevision
+      function indexedUrl(name) {
+        var path = localAppLibrary.iconIndex && Object.prototype.hasOwnProperty.call(localAppLibrary.iconIndex, name) ? localAppLibrary.iconIndex[name] : ""
+        return path ? Util.fileUrl(path) + (path.indexOf(localAppLibrary.userIconsPath) === 0 ? "?theme=" + revision : "") : ""
+      }
+      function lookup(name) {
+        var value = String(name || "")
+        if (value.length === 0) return ""
         if (value.indexOf("file://") === 0 || value.indexOf("image://") === 0) return value
         if (value.charAt(0) === "/") return Util.fileUrl(value)
-        var themed = Quickshell.iconPath(value, true)
-        if (themed.length > 0) return themed
+        var found = indexedUrl(value)
+        if (found) return found
+        return Quickshell.iconPath(value, true)
       }
-      return Quickshell.iconPath("application-x-executable", true)
+      var candidates = Array.isArray(icon) ? icon : [icon]
+      for (var i = 0; i < candidates.length; i++) {
+        var resolved = lookup(candidates[i])
+        if (resolved.length > 0) return resolved
+      }
+      return indexedUrl("application-x-executable") || Quickshell.iconPath("application-x-executable", true)
     }
 
-    function refreshIcons() {}
+    function indexIconLine(path) {
+      var value = String(path || "").trim()
+      if (value.length === 0) return
+      var slash = value.lastIndexOf("/")
+      var file = slash >= 0 ? value.slice(slash + 1) : value
+      var dot = file.lastIndexOf(".")
+      var name = dot > 0 ? file.slice(0, dot) : file
+      if (name.length > 0 && localAppLibrary.pendingIconIndex[name] === undefined)
+        localAppLibrary.pendingIconIndex[name] = value
+    }
+
+    function iconIndexScanCommand() {
+      // One winning app/device icon per basename across the XDG icon dirs and
+      // /usr/share/pixmaps, deduplicated in awk so SVG wins over PNG and XDG
+      // directory precedence is preserved. Mirrors shell/services/AppLibrary.qml.
+      return [
+        'dirs=("$HOME/.icons" "${XDG_DATA_HOME:-$HOME/.local/share}/icons");',
+        'IFS=":" read -ra xdg_dirs <<< "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}";',
+        'for d in "${xdg_dirs[@]}"; do [[ -n $d ]] && dirs+=("$d/icons"); done;',
+        '{',
+        '  for base in "${dirs[@]}"; do',
+        '    [[ -d $base ]] && find "$base" \\( \\( -path "*/apps/*" -o -path "*/devices/*" \\) \\( -name "*.svg" -o -name "*.png" \\) -o \\( -path "*/mimetypes/*" -name "application-x-executable.png" \\) \\) 2>/dev/null;',
+        '    echo;',
+        '  done;',
+        '  find /usr/share/pixmaps -maxdepth 1 \\( -name "*.svg" -o -name "*.png" \\) 2>/dev/null;',
+        '} | awk \'',
+        '!length { dir++; next }',
+        '{',
+        '  name = $0; sub(/^.*\\//, "", name); sub(/\\.[^.]+$/, "", name);',
+        '  if (!length(name)) next;',
+        '  is_png = !/\\.svg$/;',
+        '  tier = ($0 ~ /\\/(Adwaita|AdwaitaLegacy|hicolor)\\//) ? 0 : ($0 ~ /\\/HighContrast\\//) ? 2 : 1;',
+        '  sz = is_png && match($0, /\\/[0-9]+x[0-9]+[@\\/]/) ? substr($0, RSTART + 1) + 0 : 0;',
+        '  if (!(name in best)) {',
+        '    order[++count] = name;',
+        '    best[name] = $0; best_png[name] = is_png; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
+        '  } else if (!is_png) {',
+        '    if (best_png[name] || (dir == best_dir[name] && tier < best_tier[name])) { best[name] = $0; best_png[name] = 0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = 0 }',
+        '  } else if (best_png[name] && (dir < best_dir[name] || (dir == best_dir[name] && (tier < best_tier[name] || (tier == best_tier[name] && sz > best_sz[name]))))) {',
+        '    best[name] = $0; best_dir[name] = dir; best_tier[name] = tier; best_sz[name] = sz;',
+        '  }',
+        '}',
+        'END {',
+        '  for (i = 1; i <= count; i++) if (!best_png[order[i]]) print best[order[i]];',
+        '  for (i = 1; i <= count; i++) if (best_png[order[i]]) print best[order[i]];',
+        '}\''
+      ].join(' ')
+    }
+
+    function refreshIcons() {
+      if (dockIconIndexScan.running) localAppLibrary.iconRescanQueued = true
+      else dockIconIndexScan.running = true
+    }
+
     function refreshVersions() {}
 
     function launch(desktopId, name) {
@@ -157,6 +234,58 @@ Item {
       Util.execArgv(["bash", "-lc", 'exec "$@"', "bash", root.omarchyPath + "/bin/omarchy-remove-launcher-entry", id, String(name || id)])
     }
   }
+
+  Process {
+    id: dockIconIndexScan
+    command: ["bash", "-c", localAppLibrary.iconIndexScanCommand()]
+    stdout: SplitParser { onRead: function(line) { localAppLibrary.indexIconLine(line) } }
+    onStarted: localAppLibrary.pendingIconIndex = ({})
+    onExited: {
+      localAppLibrary.iconIndex = localAppLibrary.pendingIconIndex
+      if (localAppLibrary.iconRescanQueued) {
+        localAppLibrary.iconRescanQueued = false
+        running = true
+      }
+    }
+  }
+
+  Timer {
+    id: dockIconIndexDebounce
+    interval: 750
+    onTriggered: localAppLibrary.refreshIcons()
+  }
+
+  FileView {
+    path: localAppLibrary.home + "/.local/state/omarchy/current/icons.revision"
+    watchChanges: true
+    preload: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoadFailed: localAppLibrary.iconsRevisionInitialized = true
+    onLoaded: {
+      var parts = String(text() || "").trim().split(/\s+/)
+      var linksRev = parts.length >= 2 ? parts[1] : ""
+      if (!localAppLibrary.iconsRevisionInitialized) {
+        localAppLibrary.iconsRevisionInitialized = true
+        localAppLibrary.lastLinksRevision = linksRev
+        return
+      }
+      localAppLibrary.themeRevision++
+      // Theme switches redraw existing icon files in place; only rescan the
+      // icon tree when the link-change revision advances (or if an older writer
+      // omitted it, or the index has not been populated yet).
+      if (linksRev === "" || linksRev !== localAppLibrary.lastLinksRevision || Object.keys(localAppLibrary.iconIndex).length === 0) {
+        localAppLibrary.lastLinksRevision = linksRev
+        localAppLibrary.refreshIcons()
+      }
+    }
+  }
+
+  Connections {
+    target: DesktopEntries.applications
+    function onValuesChanged() { dockIconIndexDebounce.restart() }
+  }
+
   readonly property string position: DockModel.normalizePosition(dockConfig.position)
   readonly property bool vertical: DockModel.isVertical(position)
   readonly property string visibility: DockModel.normalizeVisibility(dockConfig.visibility, dockConfig.autohide)
@@ -587,6 +716,7 @@ Item {
     refresh()
     syncItemModel()
     syncMinimizedModel()
+    localAppLibrary.refreshIcons()
     Util.execDetached("omarchy-dock sync-glass")
   }
 

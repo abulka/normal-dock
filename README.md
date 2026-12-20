@@ -103,7 +103,8 @@ Removing the clone restores the built-in dock automatically.
 ```bash
 omarchy plugin validate ~/.config/omarchy/plugins/normal.dock
 omarchy restart shell   # after edits: Quickshell serves plugin QML from a
-                        # disk cache, so saves can look like they had no
+                        # disk cache and a running service may keep its old
+                        # instance, so saves can look like they had no
                         # effect until the shell restarts
 ```
 
@@ -148,9 +149,11 @@ Repairs, now general features of this plugin:
 
 - The clone reads the `dock` section of `~/.config/omarchy/shell.json` and
   the packaged defaults itself, via watching `FileView`s.
-- A local app-library shim covers search (bundled `AppSearch.js`), themed
-  icons, and launches (terminal apps via `omarchy-launch-tui`, the rest via
-  `uwsm-app gtk-launch`, exactly as `AppLibrary` does).
+- A local app-library shim covers search (bundled `AppSearch.js`), icons
+  (resolved by file through a local icon index mirroring `AppLibrary`'s,
+  falling back to Qt's themed lookup), and launches (terminal apps via
+  `omarchy-launch-tui`, the rest via `uwsm-app gtk-launch`, exactly as
+  `AppLibrary` does).
 - Call sites guard the few library methods the scoped surface lacks
   (`dockClickMode`, `refreshVersions`, `version`).
 
@@ -163,11 +166,37 @@ the features re-applied) and records a marker in
 the same upstream change. The maintainer-side equivalent is
 `scripts/check-upstream.sh`.
 
+### Icon resolution and the red B (Activity Monitor)
+
+Omarchy links its themed app icons into the user's hicolor directory. For
+Activity Monitor, `~/.local/share/icons/hicolor/scalable/apps/btop.svg`
+points at the themed
+`~/.local/state/omarchy/current/icons/btop.svg` (the blue dashboard icon),
+while packages such as `btop` ship their own
+`/usr/share/icons/hicolor/48x48/apps/btop.png` — the red "B". The stock dock
+and menu resolve `Icon=btop` through `AppLibrary.iconIndex`, which scans the
+user's icon directories first and prefers SVG, so the themed icon wins.
+
+A cloned dock gets no host `appLibrary`, and its local shim originally used
+`Quickshell.iconPath` / `QIcon::fromTheme`. With `qtengine`'s platform theme
+that goes through KDE's `KIconLoader`, which tries `.png` before `.svg`
+across the whole theme. The packaged `btop.png` therefore won, and both
+Activity Monitor and `btop++` (whose desktop entry also sets `Icon=btop`)
+showed the red B in the dock and the all-apps grid.
+
+The fix gives `localAppLibrary` its own icon index matching `AppLibrary`:
+scan the XDG icon directories, prefer the user's SVG over a packaged PNG of
+the same name, and append the `icons.revision` cache-busting query so theme
+switches redraw existing icon files in place. This also restores other
+themed icons that had been shadowed by packaged PNGs. Note that editing
+`Dock.qml` can leave the running dock service on its old instance even
+though the shell logs `Local plugin changed`; run `omarchy restart shell`
+to load the change and verify it on screen.
+
 Remaining deviations from stock, all from the scoped API: per-app
 `X-Omarchy-Dock-Click` modes fall back to default picking, the grid's
-version subtitle stays empty, user-hidden entries aren't filtered from the
-grid, and icons use the plain themed lookup rather than Omarchy's app-icon
-index. The clean upstream fix would be exposing the `dock` config section
+version subtitle stays empty, and user-hidden entries aren't filtered from
+the grid. The clean upstream fix would be exposing the `dock` config section
 (and the app library) to clones of `omarchy.dock` — host capabilities are
 already stamped from the source plugin, but the scoped API never surfaces
 them for this.
