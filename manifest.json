@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "normal.dock",
   "name": "Normal Dock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Andy Bulka",
   "license": "MIT",
   "description": "Omarchy stock dock with hover tooltips, running indicators and a minimized-windows section",

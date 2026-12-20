@@ -62,10 +62,10 @@ Normal Dock — same dock, same theme, labeled and self-describing:
 omarchy plugin add https://github.com/abulka/normal-dock --enable
 ```
 
-Or by hand:
+Or by hand (clone, don't copy, so updates work):
 
 ```bash
-git clone <this-repo> ~/.config/omarchy/plugins/normal.dock
+git clone https://github.com/abulka/normal-dock.git ~/.config/omarchy/plugins/normal.dock
 omarchy plugin enable normal.dock
 omarchy restart shell
 ```
@@ -73,6 +73,27 @@ omarchy restart shell
 Enabling it replaces the built-in dock (the registry disables the
 `clonedFrom` source). Restart the shell after installing — see
 [Development](#development) for why.
+
+## Update
+
+Plugins do not update themselves. Omarchy clones this repo at whatever commit
+was on `main` when you installed it and leaves it there, so fixes pushed
+later — like the icon-resolution fix — reach you only when you ask for them:
+
+```bash
+omarchy plugin update normal.dock
+omarchy restart shell
+```
+
+`omarchy plugin update` fetches the latest `main` commit, shows you the diff,
+and fast-forwards the clone with your confirmation. It refuses to overwrite
+local edits, and rolls back an update that fails `omarchy plugin validate`.
+Run it without an id to update every git-managed plugin. Restart the shell
+afterwards so Quickshell drops its cached QML — see [Development](#development).
+
+If you copied files into `~/.config/omarchy/plugins/normal.dock` by hand
+instead of cloning, there is no git checkout to update: remove that folder and
+install again with the git command above.
 
 ## Configure
 
